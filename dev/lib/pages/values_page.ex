@@ -205,11 +205,13 @@ defmodule Setzkasten.Dev.Pages.ValuesPage do
           einer Grundlinie, auch neben dem Helden.
         </:note>
       </.demo>
-      <.demo title="Drei Kennzahlen, eine verlinkt, zwei Helden">
+      <.demo title="Drei Kennzahlen, eine verlinkt mit Figur, zwei Helden">
         <div class="setzkasten-stat-strip">
           <.stat label="Einnahmen" value="4.812" unit="€" size={:lg} />
           <.stat label="Ausgaben" value="−3.977" unit="€" size={:lg} tone={:error} />
-          <.stat label="Sparquote" value="17,4" unit="%" size={:sm} navigate="/values" />
+          <.stat label="Sparquote" value="17,4" unit="%" size={:sm} navigate="/values">
+            <:figure><.icon name="target" class="size-6 text-base-content/70" /></:figure>
+          </.stat>
         </div>
       </.demo>
     </.showcase>

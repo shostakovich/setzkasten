@@ -400,7 +400,8 @@ defmodule Setzkasten.Components.Navigation do
   sent with its `value` map and to its `phx-target`, or a `%JS{}` that carries its own). Links
   replace the history entry (`replace`, default `true`), as `<.segmented mode={:patch}>`: Back
   leaves the page instead of stepping back through every period. `disabled` makes an end a
-  disabled `<button>`, never a link, e.g. Später at the current year; it keeps its place.
+  disabled `<button>`, never a link, e.g. Später at the current year; it keeps its place. A
+  disabled button takes no focus, so a keyboard step onto the last period loses it.
 
   The inner block is the period, semibold in `tabular-nums`, announced when it changes
   (`aria-live`), so a screen reader hears the new period after a step. `heading={2}` makes it an

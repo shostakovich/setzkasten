@@ -1731,6 +1731,28 @@ defmodule Setzkasten.DataTest do
              ~r/\.setzkasten-row-details:not\(\[hidden\]\) \{.*animation: setzkasten-enter/s
   end
 
+  test "a list foot keeps room for the chevron of rows with :details" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.list id="l">
+        <:foot label="Summe" details>9</:foot>
+      </.list>
+      """)
+
+    assert count(doc, "#l-foot > div.invisible[aria-hidden] > span.size-4") == 1
+
+    plain =
+      parse(~H"""
+      <.list id="m">
+        <:foot label="Summe">9</:foot>
+      </.list>
+      """)
+
+    assert count(plain, "#m-foot .size-4") == 0
+  end
+
   test "a row without :details renders as before: no chevron, panel or aria-expanded" do
     assigns = %{}
 

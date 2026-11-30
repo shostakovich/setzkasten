@@ -664,8 +664,9 @@ defmodule Setzkasten.Components.Data do
   column. When the rows have `:action`s, give the foot their count (`actions`, the buttons the
   rows show from `md`), `menu` and `actions_class`: it keeps an invisible copy of that column,
   so the value lines up from `md`, on phones with the rows' `trailing_on_phone={:title}`. Its
-  `class` goes on the value, as a trailing's does (`md:w-40`). It takes the list's `id` with
-  `-foot`, so in a stream LiveView keeps it and adds rows above it.
+  `class` goes on the value, as a trailing's does (`md:w-40`). When the rows have `:details`,
+  `details` keeps room for their chevron as well. It takes the list's `id` with `-foot`, so in
+  a stream LiveView keeps it and adds rows above it.
 
   `size={:dense}` makes every row 53px tall, as a one-line `:md` row, also with one meta line
   or a 40px leading tile, e.g. for a shopping list. `size={:compact}` makes one-line picker
@@ -704,6 +705,7 @@ defmodule Setzkasten.Components.Data do
     attr :menu, :atom, values: [:responsive, :always], doc: "as the rows' `menu`"
     attr :actions_class, :any, doc: "as the rows' `actions_class`"
     attr :class, :any, doc: "on the value, as on a row's `:trailing`"
+    attr :details, :boolean, doc: "the rows have `:details`: keeps room for their chevron"
   end
 
   def list(assigns) do
@@ -732,6 +734,9 @@ defmodule Setzkasten.Components.Data do
         <div class="list-col-grow min-w-0">{foot.label}</div>
         <div class={["flex items-center justify-end gap-2 text-end tabular-nums", foot[:class]]}>
           {render_slot(foot)}
+        </div>
+        <div :if={foot[:details]} class="invisible flex" aria-hidden="true">
+          <span class="block size-4"></span>
         </div>
         <div
           :if={(foot[:actions] || 0) > 0}
@@ -850,10 +855,15 @@ defmodule Setzkasten.Components.Data do
   so a breakdown with right-aligned values (a `<.description_list>`) lines up under the row's
   trailing amount; on phones, where the trailing content moves into the title's column, it
   takes that column. Clicks and text in the panel leave the row as it is, and the pointer's
-  fill stays off it. `open` sets the state the row first renders in; after that it is the
-  user's and survives LiveView patches (the toggle is a sticky JS command). The row takes no
+  fill stays off it. `open` sets the state the row renders in; once the user toggles the row
+  it is theirs and survives LiveView patches (the toggle is a sticky JS command). The row takes no
   `navigate`, `patch`, `href` or `on_click` beside it; actions and `on_check` stay. Its `id`
-  becomes a `#id-details` selector: a plain CSS identifier, without `.` or `:`.
+  becomes a `#id-details` selector: a plain CSS identifier, without `.` or `:`. The server's
+  `open` is followed until the first tap on the row, not after it.
+
+  The chevron is a column of its own, so in a list that mixes rows with and without
+  `:details` their trailing values end 2rem apart: give such a list's rows a `:details` each
+  (or none). A `:foot` under them keeps room for it with `details`.
 
       <.list_row :for={p <- @payments} id={"payment-\#{p.id}"} title={p.name} trailing_on_phone={:title}>
         <:meta>{p.date}</:meta>

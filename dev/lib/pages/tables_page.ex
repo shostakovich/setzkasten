@@ -457,6 +457,7 @@ defmodule Setzkasten.Dev.Pages.TablesPage do
               <p class="text-base-content/70">Wird mit dem Novembergehalt ausgezahlt.</p>
             </:details>
           </.list_row>
+          <:foot label="Summe" details><.amount value={payslips_total(@level)} /></:foot>
         </.list>
         <.button id="payslips-patch" size={:sm} variant={:ghost} phx-click="value-up" class="mt-2">
           Neu berechnen
@@ -505,6 +506,9 @@ defmodule Setzkasten.Dev.Pages.TablesPage do
     ]
     |> Enum.map(&Map.put(&1, :net, &1.gross - &1.tax - &1.social))
   end
+
+  defp payslips_total(level),
+    do: level |> payslips() |> Enum.map(& &1.net) |> Enum.sum() |> Kernel.+(50_000)
 
   defp payee_name(payees, id) do
     case List.keyfind(payees, id, 0) do
