@@ -664,8 +664,9 @@ defmodule Setzkasten.Components.Data do
   column. When the rows have `:action`s, give the foot their count (`actions`, the buttons the
   rows show from `md`), `menu` and `actions_class`: it keeps an invisible copy of that column,
   so the value lines up from `md`, on phones with the rows' `trailing_on_phone={:title}`. Its
-  `class` goes on the value, as a trailing's does (`md:w-40`). It takes the list's `id` with
-  `-foot`, so in a stream LiveView keeps it and adds rows above it.
+  `class` goes on the value, as a trailing's does (`md:w-40`). When the rows have `:details`,
+  `details` keeps room for their chevron as well. It takes the list's `id` with `-foot`, so in
+  a stream LiveView keeps it and adds rows above it.
 
   `size={:dense}` makes every row 53px tall, as a one-line `:md` row, also with one meta line
   or a 40px leading tile, e.g. for a shopping list. `size={:compact}` makes one-line picker
@@ -704,6 +705,7 @@ defmodule Setzkasten.Components.Data do
     attr :menu, :atom, values: [:responsive, :always], doc: "as the rows' `menu`"
     attr :actions_class, :any, doc: "as the rows' `actions_class`"
     attr :class, :any, doc: "on the value, as on a row's `:trailing`"
+    attr :details, :boolean, doc: "the rows have `:details`: keeps room for their chevron"
   end
 
   def list(assigns) do
@@ -732,6 +734,9 @@ defmodule Setzkasten.Components.Data do
         <div class="list-col-grow min-w-0">{foot.label}</div>
         <div class={["flex items-center justify-end gap-2 text-end tabular-nums", foot[:class]]}>
           {render_slot(foot)}
+        </div>
+        <div :if={foot[:details]} class="invisible flex" aria-hidden="true">
+          <span class="block size-4"></span>
         </div>
         <div
           :if={(foot[:actions] || 0) > 0}
@@ -843,6 +848,34 @@ defmodule Setzkasten.Components.Data do
       <.list_row :for={{id, item} <- @streams.items} id={id} title={item.name} exit={:strike}
                  on_click={JS.push("check", value: %{id: item.id})} />
 
+  A `:details` slot (needs `id`) makes the row a disclosure: the title becomes a button over
+  the row with `aria-expanded`, a chevron at the end of the row's content turns with it, and a
+  tap anywhere on the row (but its actions and checkbox) opens or closes a panel below it, in
+  the same `<li>`. The panel runs from the title's column to the end of the trailing column,
+  so a breakdown with right-aligned values (a `<.description_list>`) lines up under the row's
+  trailing amount; on phones, where the trailing content moves into the title's column, it
+  takes that column. Clicks and text in the panel leave the row as it is, and the pointer's
+  fill stays off it. `open` sets the state the row renders in; once the user toggles the row
+  it is theirs and survives LiveView patches (the toggle is a sticky JS command). The row takes no
+  `navigate`, `patch`, `href` or `on_click` beside it; actions and `on_check` stay. Its `id`
+  becomes a `#id-details` selector: a plain CSS identifier, without `.` or `:`. The server's
+  `open` is followed until the first tap on the row, not after it.
+
+  The chevron is a column of its own, so in a list that mixes rows with and without
+  `:details` their trailing values end 2rem apart: give such a list's rows a `:details` each
+  (or none). A `:foot` under them keeps room for it with `details`.
+
+      <.list_row :for={p <- @payments} id={"payment-\#{p.id}"} title={p.name} trailing_on_phone={:title}>
+        <:meta>{p.date}</:meta>
+        <:trailing><.amount value={p.net} /></:trailing>
+        <:details>
+          <.description_list>
+            <:item label="Brutto"><.amount value={p.gross} /></:item>
+            <:item label="Steuern"><.amount value={-p.tax} /></:item>
+          </.description_list>
+        </:details>
+      </.list_row>
+
       <.list_row title={post.title} navigate={~p"/posts/\#{post}"}>
         <:leading><.icon name="file-text" class="size-5 text-base-content/70" /></:leading>
         <:meta>{join_meta(["Geändert am 07.10.2026", "1.240 Wörter"])}</:meta>
@@ -881,11 +914,13 @@ defmodule Setzkasten.Components.Data do
   attr :check_from, :atom, default: nil, values: [nil, :sm, :md]
   attr :autofocus, :boolean, default: false, doc: "on the title's link or button"
   attr :exit, :atom, default: :none, values: [:none, :strike], doc: "`:strike` needs `id`"
+  attr :open, :boolean, default: false, doc: "with `:details`: open on first render"
   attr :class, :any, default: nil
   attr :rest, :global
   slot :inner_block
   slot :leading
   slot :meta
+  slot :details, doc: "a panel below the row that the row opens and closes; needs `id`"
 
   slot :trailing do
     attr :class, :any
@@ -918,6 +953,18 @@ defmodule Setzkasten.Components.Data do
           "<.list_row exit={:strike}> needs an id: LiveView hooks run on elements with one"
   end
 
+  def list_row(%{details: [_ | _], id: nil}) do
+    raise ArgumentError,
+          "<.list_row> with :details needs an id: the title names its panel by it"
+  end
+
+  def list_row(%{details: [_ | _]} = assigns)
+      when not is_nil(assigns.navigate) or not is_nil(assigns.patch) or
+             not is_nil(assigns.href) or not is_nil(assigns.on_click) do
+    raise ArgumentError,
+          "<.list_row> with :details opens its panel on a tap; it takes no navigate, patch, href or on_click"
+  end
+
   def list_row(%{strong: true, muted: true}) do
     raise ArgumentError, "<.list_row> is strong or muted, not both"
   end
@@ -931,12 +978,17 @@ defmodule Setzkasten.Components.Data do
     Enum.each(assigns.action, &plain_alert!/1)
     link? = Enum.any?([assigns.navigate, assigns.patch, assigns.href])
 
+    details? = assigns.details != []
+
     assigns =
       assigns
       |> assign_check()
       |> assign(
         link?: link?,
-        title_click: title_click(assigns, link?),
+        details?: details?,
+        details_id: details? && "#{assigns.id}-details",
+        title_click:
+          if(details?, do: toggle_details(assigns.id), else: title_click(assigns, link?)),
         title_class: title_class(assigns),
         menu_label:
           if(assigns.title,
@@ -1045,7 +1097,13 @@ defmodule Setzkasten.Components.Data do
       class={[
         "list-row items-center",
         (@link? || @title_click) && !@selected &&
-          "md:hover:bg-base-200 has-[.list-col-grow>:is(a,button):active]:bg-base-200",
+          [
+            if(@details?,
+              do: "md:hover:not-has-[.setzkasten-row-details:hover]:bg-base-200",
+              else: "md:hover:bg-base-200"
+            ),
+            "has-[.list-col-grow>:is(a,button):active]:bg-base-200"
+          ],
         @selected && "setzkasten-row-selected",
         @lead_from == :sm && "max-sm:[--list-grid-cols:1fr]",
         @lead_from == :md && "max-md:[--list-grid-cols:1fr]",
@@ -1121,6 +1179,8 @@ defmodule Setzkasten.Components.Data do
           type="button"
           class={["block cursor-pointer text-start wrap-anywhere", @title_class, stretched()]}
           aria-current={@selected && "true"}
+          aria-expanded={@details? && to_string(@open)}
+          aria-controls={@details_id}
           autofocus={@autofocus}
           phx-click={@title_click}
         >
@@ -1168,6 +1228,17 @@ defmodule Setzkasten.Components.Data do
         ]}
       >
         {render_slot(trailing, :column)}
+      </div>
+      <div
+        :if={@details?}
+        class={[
+          "setzkasten-row-chevron flex text-base-content/70",
+          @wrap? && "max-md:row-[1/span_2]",
+          @title_trailing? && "max-md:self-start max-md:translate-y-[calc(0.5lh-50%)]"
+        ]}
+        aria-hidden="true"
+      >
+        <.icon name="chevron-down" />
       </div>
       <div
         :if={@inline_actions != []}
@@ -1245,6 +1316,18 @@ defmodule Setzkasten.Components.Data do
           </li>
         </ul>
       </details>
+      <div
+        :if={@details?}
+        id={@details_id}
+        hidden={!@open}
+        class={[
+          "setzkasten-row-details relative z-10 row-start-2",
+          @wrap? && "max-md:row-start-3",
+          details_columns(assigns)
+        ]}
+      >
+        {render_slot(@details)}
+      </div>
     </li>
     """
   end
@@ -1312,6 +1395,36 @@ defmodule Setzkasten.Components.Data do
   end
 
   defp row_exit, do: JS.dispatch("setzkasten:exit", blocking: true)
+
+  defp toggle_details(id) do
+    JS.toggle_attribute({"aria-expanded", "true", "false"})
+    |> JS.toggle_attribute({"hidden", "hidden"}, to: "##{id}-details")
+  end
+
+  @details_start %{1 => "md:col-start-1", 2 => "md:col-start-2"}
+  @details_end %{
+    2 => "md:col-end-2",
+    3 => "md:col-end-3",
+    4 => "md:col-end-4",
+    5 => "md:col-end-5",
+    6 => "md:col-end-6",
+    7 => "md:col-end-7"
+  }
+
+  # A row's details panel runs from the title's column to the end of the trailing columns (from
+  # md, where those are columns of their own); below md the title's column alone, as the
+  # trailing content sits in it or wraps under it. Columns past the explicit grid (trailing,
+  # chevron, actions) are implicit, so the lines are counted, not taken from the end.
+  defp details_columns(assigns) do
+    title = if assigns.leading != [] or assigns.on_check != nil, do: 2, else: 1
+
+    [
+      Map.fetch!(@details_start, title),
+      Map.fetch!(@details_end, title + 1 + length(assigns.trailing)),
+      assigns.grow_column,
+      "max-md:col-end-auto"
+    ]
+  end
 
   defp assign_check(%{on_check: nil} = assigns),
     do: assign(assigns, check?: false, check_js: nil, lead_from: nil)
@@ -1552,7 +1665,8 @@ defmodule Setzkasten.Components.Data do
 
   @doc """
   A KPI tile: daisyUI `stat` on base-100 with a hairline and `tabular-nums`.
-  `size={:sm}` (`text-2xl`) for tile grids where 32px overflows. `tone` (`:success`,
+  `size={:sm}` (`text-2xl`) for tile grids where 32px overflows, `size={:lg}` for a hero figure
+  (32px on phones, 40px from `sm`). `tone` (`:success`,
   `:warning`, `:error`) colours the value with the ink tokens. `stale` adds a badge instead of fading the value;
   `loading` shows a skeleton in place of the value. The inner block replaces `value`.
   `desc` is a plain line under the value; the `:note` slot takes its place for markup (a
@@ -1583,6 +1697,24 @@ defmodule Setzkasten.Components.Data do
   Opt-in, as each tile then spans rows of the grid: leave it off where a stat places itself
   (`row-span-2`) or the grid sizes its rows (`auto-rows-fr`).
 
+  `setzkasten-stat-strip` on a plain `<div>` lays its stats out as one flat strip instead of
+  tiles, e.g. the key figures at the top of a page: no tile border, fill or rounding, a hairline
+  above and below the strip and between the stats, the first stat's label flush with the page.
+  It sets its own columns (leave out `grid`, `grid-cols-*` and `gap-*`): one row from `md`, a
+  column per stat; below `md` two columns, with a hairline between the rows and the first stat
+  of each row flush. The stats share the strip's rows as in `setzkasten-stat-grid` (no need to
+  add it), and values of different sizes sit on one baseline. `size={:lg}` makes one or two of
+  them the strip's hero (40px from `sm`, 32px on phones), the others stay `:md` or `:sm`.
+  `:note`, `:meter`, `:figure`, links and the change animation work as in a tile.
+
+      <div class="setzkasten-stat-strip">
+        <.stat id="net" label="Netto" value="1.234,56" unit="€" size={:lg} />
+        <.stat id="gross" label="Brutto" value="1.612,40" unit="€" size={:sm} />
+        <.stat id="tax" label="Steuern" value="377,84" unit="€" size={:sm}>
+          <:note>23,4 % vom Brutto</:note>
+        </.stat>
+      </div>
+
       <div class="setzkasten-stat-grid grid grid-cols-2 md:grid-cols-4 gap-4">
         <.stat label="PV jetzt" value="1.234" unit="W" desc="Akku 82 %" size={:sm} />
         <.stat label="Depot" value="63.279" unit="€">
@@ -1600,7 +1732,7 @@ defmodule Setzkasten.Components.Data do
   attr :unit, :string, default: nil
   attr :desc, :string, default: nil
   attr :tone, :atom, default: nil, values: [nil, :success, :warning, :error]
-  attr :size, :atom, default: :md, values: [:md, :sm]
+  attr :size, :atom, default: :md, values: [:md, :sm, :lg]
   attr :stale, :boolean, default: false
   attr :stale_label, :string, default: "veraltet"
   attr :loading, :boolean, default: false
@@ -1667,6 +1799,7 @@ defmodule Setzkasten.Components.Data do
           "stat-value tabular-nums",
           @figure != [] && "max-sm:col-span-2",
           @size == :sm && "text-2xl",
+          @size == :lg && "text-[2rem] sm:text-[2.5rem]",
           @tone == :success && "text-success-ink",
           @tone == :warning && "text-warning-ink",
           @tone == :error && "text-error-ink"

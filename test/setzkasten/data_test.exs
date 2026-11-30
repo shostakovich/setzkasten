@@ -778,6 +778,78 @@ defmodule Setzkasten.DataTest do
     refute css =~ ~r/\.grid[^{]*> \.stat \{/
   end
 
+  test "a large stat is the hero of a strip: 32px on phones, 40px from sm" do
+    assigns = %{}
+
+    value =
+      classes(parse(~H|<.stat label="Netto" value="1.234" unit="€" size={:lg} />|), ".stat-value")
+
+    assert Enum.all?(~w(text-[2rem] sm:text-[2.5rem]), &(&1 in value))
+    refute "text-2xl" in value
+  end
+
+  test "a stat strip lays stats out flat between hairlines, one row from md, two columns below" do
+    css = File.read!(Path.expand("../../priv/static/setzkasten.css", __DIR__))
+
+    [_, strip] =
+      Regex.run(~r/\n@layer utilities \{\n  \.setzkasten-stat-strip \{(.*?)\n\}\n/s, css)
+
+    # In the utilities layer itself, above the tile's border, rounding and fill utilities.
+    assert strip =~
+             ~r/grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);\s*border-block: var\(--setzkasten-stat-strip-rule\);/
+
+    assert strip =~
+             ~r/\.setzkasten-stat-strip > \.stat \{\s*border: 0;\s*border-radius: 0;\s*background-color: transparent;/
+
+    assert strip =~ ~r/\.stat-value \{\s*align-self: last baseline;/
+
+    assert strip =~
+             ~r/\.setzkasten-stat-strip > \.stat \{\s*grid-row: span 2;\s*grid-template-rows: subgrid;/
+
+    assert strip =~ ~r/:has\(> \.stat > \.stat-desc\) > \.stat \{\s*grid-row: span 3;/
+
+    [_, phone] = Regex.run(~r/@media \(width < 48rem\) \{(.*?)\n  \}\n/s, strip)
+    assert phone =~ ~r/:nth-child\(odd\) \{\s*padding-inline-start: 0;/
+    assert phone =~ ~r/:nth-child\(even\) \{\s*padding-inline-end: 0;\s*border-inline-start: var/
+
+    assert phone =~
+             ~r/\.stat:not\(:last-child, :nth-last-child\(2\):nth-child\(odd\)\) \{\s*border-block-end: var/
+
+    [_, wide] = Regex.run(~r/@media \(width >= 48rem\) \{(.*?)\n  \}$/s, strip)
+    assert wide =~ ~r/grid-auto-flow: column;\s*grid-auto-columns: minmax\(0, 1fr\);/
+    assert wide =~ ~r/:first-child \{\s*padding-inline-start: 0;/
+    assert wide =~ ~r/:last-child \{\s*padding-inline-end: 0;/
+    assert wide =~ ~r/:not\(:first-child\) \{\s*border-inline-start: var/
+  end
+
+  test "a stat strip keeps a linked stat's fill and ring, and the stats' notes, meters and animation" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <div class="setzkasten-stat-strip">
+        <.stat id="net" label="Netto" value="1.234" unit="€" size={:lg}>
+          <:note>14 Zahlungen</:note>
+        </.stat>
+        <.stat label="Freibetrag" value="62" unit="%" size={:sm} navigate="/f">
+          <:meter><.bar label="Freibetrag" value={62} hide_label /></:meter>
+        </.stat>
+      </div>
+      """)
+
+    assert attr(doc, "#net-value", "phx-hook") == "Setzkasten.Components.Data.LiveValue"
+    assert text(doc, "#net .stat-desc") == "14 Zahlungen"
+    assert count(doc, ".stat:nth-child(2) .stat-desc progress") == 1
+
+    css = File.read!(Path.expand("../../priv/static/setzkasten.css", __DIR__))
+
+    assert css =~
+             ~r/\.setzkasten-stat-strip > \.stat\.stat:has\(> \.stat-title > a\):hover \{\s*background-color: var\(--color-base-200\);/
+
+    assert css =~
+             ~r/\.setzkasten-stat-strip > \.stat\.stat:has\(a:focus-visible\) \{\s*outline-offset: -2px;/
+  end
+
   test "a stat stretched by its grid row keeps label, value and note at the top" do
     css = File.read!(Path.expand("../../priv/static/setzkasten.css", __DIR__))
     assert css =~ ~r/  \.stat \{\s*align-content: start;/
@@ -1538,6 +1610,200 @@ defmodule Setzkasten.DataTest do
           ~H|<.list_row title="Milch" />|
         ] do
       assert [%Phoenix.LiveView.Rendered{root: true}] = rendered.dynamic.(false)
+    end
+  end
+
+  test "a row with :details is a disclosure: the title toggles a panel below the row" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.list_row id="pay-1" title="Gehalt" trailing_on_phone={:title}>
+        <:meta>Oktober</:meta>
+        <:trailing><.amount value={312_450} /></:trailing>
+        <:details>
+          <p id="breakdown">Brutto</p>
+        </:details>
+      </.list_row>
+      """)
+
+    button = "li > .list-col-grow > button"
+    assert attr(doc, button, "type") == "button"
+    assert attr(doc, button, "aria-expanded") == "false"
+    assert attr(doc, button, "aria-controls") == "pay-1-details"
+    assert "after:inset-0" in classes(doc, button)
+
+    assert attr(doc, "li > #pay-1-details", "hidden") == ""
+    assert count(doc, "#pay-1-details #breakdown") == 1
+
+    assert ops(attr(doc, button, "phx-click")) == [
+             {"toggle_attr", %{"attr" => ["aria-expanded", "true", "false"]}},
+             {"toggle_attr", %{"attr" => ["hidden", "hidden"], "to" => "#pay-1-details"}}
+           ]
+
+    # The chevron sits right after the trailing column, before actions; decorative.
+    assert attr(doc, "li > .setzkasten-row-chevron", "aria-hidden") == "true"
+    assert count(doc, "li > .setzkasten-row-chevron svg") == 1
+    assert count(doc, "li > div:has(> data) + .setzkasten-row-chevron") == 1
+
+    # Clicks and text in the panel stay off the title's overlay; no hover fill over it.
+    panel = classes(doc, "#pay-1-details")
+    assert Enum.all?(~w(relative z-10 row-start-2), &(&1 in panel))
+    li = classes(doc, "li")
+    assert "md:hover:not-has-[.setzkasten-row-details:hover]:bg-base-200" in li
+    refute "md:hover:bg-base-200" in li
+
+    open = parse(~H|<.list_row id="p" title="x" open>
+  <:details>y</:details>
+</.list_row>|)
+    assert attr(open, "button", "aria-expanded") == "true"
+    assert attr(open, "#p-details", "hidden") == nil
+  end
+
+  test "a details panel spans the title column to the end of the trailing column" do
+    assigns = %{}
+
+    plain =
+      parse(~H"""
+      <.list_row id="a" title="x">
+        <:trailing>1</:trailing><:details>y</:details>
+      </.list_row>
+      """)
+
+    assert Enum.all?(
+             ~w(md:col-start-1 md:col-end-3 max-md:col-start-1 max-md:col-end-auto),
+             &(&1 in classes(plain, "#a-details"))
+           )
+
+    led =
+      parse(~H"""
+      <.list_row id="b" title="x">
+        <:leading>L</:leading>
+        <:trailing>1</:trailing>
+        <:trailing>2</:trailing>
+        <:details>y</:details>
+        <:action label="Bearbeiten" icon="pencil" navigate="/e" />
+      </.list_row>
+      """)
+
+    panel = classes(led, "#b-details")
+    assert Enum.all?(~w(md:col-start-2 md:col-end-5 max-md:col-start-2), &(&1 in panel))
+    # Wrapped under the title on phones, the trailing line takes row 2 and the panel row 3.
+    assert "max-md:row-start-3" in panel
+    assert "max-md:row-[1/span_2]" in classes(led, ".setzkasten-row-chevron")
+
+    bare = parse(~H|<.list_row id="c" title="x">
+  <:details>y</:details>
+</.list_row>|)
+    assert Enum.all?(~w(md:col-start-1 md:col-end-2), &(&1 in classes(bare, "#c-details")))
+    refute "max-md:row-start-3" in classes(bare, "#c-details")
+
+    checked =
+      parse(~H"""
+      <.list_row id="d" title="x" on_check="pick" check_from={:sm}>
+        <:trailing>1</:trailing>
+        <:details>y</:details>
+      </.list_row>
+      """)
+
+    assert Enum.all?(
+             ~w(md:col-start-2 md:col-end-4 max-sm:col-start-1 sm:max-md:col-start-2),
+             &(&1 in classes(checked, "#d-details"))
+           )
+  end
+
+  test "a details row turns its chevron with aria-expanded and unfolds its panel, still under reduced motion" do
+    css = File.read!(Path.expand("../../priv/static/setzkasten.css", __DIR__))
+
+    assert css =~
+             ~r/\.list-row:has\(> \.list-col-grow > \[aria-expanded="true"\]\) > \.setzkasten-row-chevron \{\s*rotate: 180deg;/
+
+    [_, motion] =
+      Regex.run(
+        ~r/\.setzkasten-row-chevron \{\s*rotate: 180deg;\s*\}\s*@media \(prefers-reduced-motion: no-preference\) \{(.*?)\n  \}/s,
+        css
+      )
+
+    assert motion =~
+             ~r/\.setzkasten-row-chevron \{\s*transition: rotate var\(--setzkasten-duration\)/
+
+    assert motion =~
+             ~r/\.setzkasten-row-details:not\(\[hidden\]\) \{.*animation: setzkasten-enter/s
+  end
+
+  test "a list foot keeps room for the chevron of rows with :details" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.list id="l">
+        <:foot label="Summe" details>9</:foot>
+      </.list>
+      """)
+
+    assert count(doc, "#l-foot > div.invisible[aria-hidden] > span.size-4") == 1
+
+    plain =
+      parse(~H"""
+      <.list id="m">
+        <:foot label="Summe">9</:foot>
+      </.list>
+      """)
+
+    assert count(plain, "#m-foot .size-4") == 0
+  end
+
+  test "a row without :details renders as before: no chevron, panel or aria-expanded" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.list_row id="r" title="x" on_click="open">
+        <:trailing>1</:trailing>
+      </.list_row>
+      """)
+
+    assert count(doc, ".setzkasten-row-chevron, .setzkasten-row-details") == 0
+    assert attr(doc, "button", "aria-expanded") == nil
+    assert attr(doc, "button", "aria-controls") == nil
+    assert "md:hover:bg-base-200" in classes(doc, "li")
+    assert [{"push", %{"event" => "open"}}] = ops(attr(doc, "button", "phx-click"))
+  end
+
+  test "a details row keeps its actions and checkbox, needs an id and takes no other target" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.list_row id="e" title="x" on_check="pick">
+        <:details>y</:details>
+        <:action label="Löschen" icon="trash-2" on_click="delete" />
+      </.list_row>
+      """)
+
+    assert count(doc, "input[type=checkbox]") == 1
+    assert count(doc, "details.dropdown") == 1
+    assert attr(doc, ".list-col-grow > button", "aria-expanded") == "false"
+
+    assert [%Phoenix.LiveView.Rendered{root: true}] =
+             ~H|<.list_row id="f" title="x">
+  <:details>y</:details>
+</.list_row>|.dynamic.(false)
+
+    assert_raise ArgumentError, ~r/needs an id/, fn ->
+      parse(~H|<.list_row title="x">
+  <:details>y</:details>
+</.list_row>|)
+    end
+
+    for target <- [%{navigate: "/a"}, %{patch: "/a"}, %{href: "/a"}, %{on_click: "open"}] do
+      assigns = %{target: target}
+
+      assert_raise ArgumentError, ~r/takes no navigate, patch, href or on_click/, fn ->
+        parse(~H|<.list_row id="g" title="x" {@target}>
+  <:details>y</:details>
+</.list_row>|)
+      end
     end
   end
 

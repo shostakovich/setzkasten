@@ -105,9 +105,11 @@ defmodule Setzkasten.Dev.Pages.ValuesPage do
       code={code(1)}
     >
       <:intro>
-        Eine Kennzahl mit Titel, Einheit und Beschreibung, als Kachel. <code>:md</code>
+        Eine Kennzahl mit Titel, Einheit und Beschreibung, als Kachel oder in einer flachen
+        Leiste. <code>:md</code>
         32px, <code>:sm</code>
-        24px für Kachelraster. Veraltete Werte bekommen ein Badge, nie blasse Schrift.
+        24px für Kachelraster, <code>:lg</code>
+        40px für den Helden einer Leiste. Veraltete Werte bekommen ein Badge, nie blasse Schrift.
       </:intro>
       <.demo title=":md" class="setzkasten-stat-grid grid gap-4 sm:grid-cols-2">
         <.stat label="Vermögen" value="63.279" unit="€" desc="+8,4 % seit Jahresbeginn" />
@@ -175,6 +177,42 @@ defmodule Setzkasten.Dev.Pages.ValuesPage do
       >
         <.stat label="PV jetzt" loading size={:sm} />
         <.stat label="Netz" loading size={:sm} />
+      </.demo>
+      <.demo title="Flache Leiste (setzkasten-stat-strip), Held mit size={:lg}">
+        <div id="strip" class="setzkasten-stat-strip">
+          <.stat id="strip-net" label="Netto" value={strip_net(@level)} unit="€" size={:lg}>
+            <:note><.amount value={18_240 + @level * 1_500} signed tone /> zum Vorjahr</:note>
+          </.stat>
+          <.stat id="strip-gross" label="Brutto" value={strip_gross(@level)} unit="€" size={:sm}>
+            <:note>14 Zahlungen</:note>
+          </.stat>
+          <.stat id="strip-tax" label="Steuern" value="377,84" unit="€" size={:sm}>
+            <:note>23,4 % vom Brutto</:note>
+          </.stat>
+          <.stat label="Sparerpauschbetrag genutzt" value="62" unit="%" size={:sm}>
+            <:meter><.bar label="Freibetrag genutzt" value={62} tone={:neutral} hide_label /></:meter>
+            <:note>624 € von 1.000 €</:note>
+          </.stat>
+        </div>
+        <div class="flex flex-wrap gap-3 pt-3">
+          <.button id="strip-up" size={:sm} phx-click="value-up">Wert erhöhen</.button>
+          <.button id="strip-down" size={:sm} phx-click="value-down">Wert senken</.button>
+        </div>
+        <:note>
+          Ohne Kacheln: Haarlinien über, unter und zwischen den Kennzahlen, die erste bündig mit
+          der Seite. Ab <code>md</code>
+          eine Zeile, darunter zwei Spalten mit Haarlinie zwischen den Zeilen. Werte stehen auf
+          einer Grundlinie, auch neben dem Helden.
+        </:note>
+      </.demo>
+      <.demo title="Drei Kennzahlen, eine verlinkt mit Figur, zwei Helden">
+        <div class="setzkasten-stat-strip">
+          <.stat label="Einnahmen" value="4.812" unit="€" size={:lg} />
+          <.stat label="Ausgaben" value="−3.977" unit="€" size={:lg} tone={:error} />
+          <.stat label="Sparquote" value="17,4" unit="%" size={:sm} navigate="/values">
+            <:figure><.icon name="target" class="size-6 text-base-content/70" /></:figure>
+          </.stat>
+        </div>
       </.demo>
     </.showcase>
 
@@ -487,6 +525,13 @@ defmodule Setzkasten.Dev.Pages.ValuesPage do
     <.stat label="Depotwert" value="63.279" unit="€">
       <:note><.amount value={50_000} signed tone /> heute</:note>
     </.stat>
+
+    <%!-- a flat strip: no grid, columns or gap classes; size={:lg} for the hero --%>
+    <div class="setzkasten-stat-strip">
+      <.stat id="net" label="Netto" value="1.234,56" unit="€" size={:lg} />
+      <.stat id="gross" label="Brutto" value="1.612,40" unit="€" size={:sm} />
+      <.stat id="tax" label="Steuern" value="377,84" unit="€" size={:sm} />
+    </div>
     """
   end
 
@@ -547,4 +592,9 @@ defmodule Setzkasten.Dev.Pages.ValuesPage do
     </.chart_card>
     """
   end
+
+  defp strip_net(level), do: Setzkasten.Format.number(123_456 + level * 15_050, minor_units: true)
+
+  defp strip_gross(level),
+    do: Setzkasten.Format.number(161_240 + level * 20_440, minor_units: true)
 end

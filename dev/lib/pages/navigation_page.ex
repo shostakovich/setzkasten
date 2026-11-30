@@ -6,7 +6,7 @@ defmodule Setzkasten.Dev.Pages.NavigationPage do
   alias Phoenix.LiveView.JS
 
   def title, do: "Navigation"
-  def summary, do: "segmented, tabs, breadcrumbs, dropdown"
+  def summary, do: "segmented, tabs, breadcrumbs, stepper, dropdown"
 
   def render(assigns) do
     ~H"""
@@ -204,6 +204,64 @@ defmodule Setzkasten.Dev.Pages.NavigationPage do
       </.demo>
     </.showcase>
 
+    <.showcase id="stepper" name="<.stepper>" title="Zeitraum blättern" code={code(4)}>
+      <:intro>
+        Ein Zeitraum zwischen Zurück und Weiter: Ghost-Icon-Buttons mit Chevron („Früher“,
+        „Später“), der Zeitraum fett in <code>tabular-nums</code>. Die Enden sind Links (<code>patch</code>, <code>navigate</code>, <code>href</code>) oder Buttons (<code>on_click</code>
+        mit <code>value</code>); ein gesperrtes Ende ist ein gesperrter Button, kein Link.
+      </:intro>
+      <.demo title="Jahr als Überschrift, heading={2}, patch (Zustand in der URL)">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <.stepper id="year-stepper" heading={2} label="Jahr" label_class="text-2xl">
+            <:prev
+              id="year-prev"
+              patch={"/navigation?y=#{@year - 1}"}
+              disabled={@year == 2020}
+              label="Voriges Jahr"
+            />
+            {@year}
+            <:next
+              id="year-next"
+              patch={"/navigation?y=#{@year + 1}"}
+              disabled={@year == 2026}
+              label="Nächstes Jahr"
+            />
+          </.stepper>
+          <.button size={:sm} icon="download">Export</.button>
+        </div>
+      </.demo>
+      <.demo title="Jahr in der Werkzeugleiste, size={:sm}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <.segmented
+            id="year-view"
+            mode={:button}
+            size={:sm}
+            label="Ansicht"
+            value={@view}
+            phx-click="view"
+            options={[{"Liste", "list"}, {"Anteile", "shares"}]}
+          />
+          <.stepper size={:sm} label="Jahr">
+            <:prev patch={"/navigation?y=#{@year - 1}"} disabled={@year == 2020} />
+            {@year}
+            <:next patch={"/navigation?y=#{@year + 1}"} disabled={@year == 2026} />
+          </.stepper>
+        </div>
+      </.demo>
+      <.demo title="Monat mit on_click und value, feste Breite (label_class)">
+        <.stepper id="month-stepper" label="Monat" label_class="min-w-36 text-center">
+          <:prev id="month-prev" on_click="step_month" value={%{months: -1}} disabled={@month == 1} />
+          {month_name(@month)} 2026
+          <:next id="month-next" on_click="step_month" value={%{months: 1}} disabled={@month == 12} />
+        </.stepper>
+        <:note>
+          Ohne feste Breite rückt der Chevron rechts mit der Länge des Monatsnamens; mit
+          <code>min-w-36 text-center</code>
+          bleiben beide stehen.
+        </:note>
+      </.demo>
+    </.showcase>
+
     <.showcase
       id="dropdown"
       name="<.dropdown>"
@@ -337,6 +395,22 @@ defmodule Setzkasten.Dev.Pages.NavigationPage do
     """
   end
 
+  defp code(4) do
+    ~S"""
+    <.stepper heading={1} label="Jahr" label_class="text-2xl">
+      <:prev patch={~p"/dividenden?jahr=#{@year - 1}"} />
+      {@year}
+      <:next patch={~p"/dividenden?jahr=#{@year + 1}"} disabled={@year == @this_year} />
+    </.stepper>
+
+    <.stepper size={:sm} label="Monat" label_class="min-w-36 text-center">
+      <:prev on_click="step" value={%{months: -1}} label="Voriger Monat" />
+      {month_name(@month)}
+      <:next on_click={JS.push("step", value: %{months: 1})} label="Nächster Monat" />
+    </.stepper>
+    """
+  end
+
   defp code(2) do
     ~S"""
     <.dropdown id="account" label="Konto" align={:end} variant={:ghost}>
@@ -359,4 +433,7 @@ defmodule Setzkasten.Dev.Pages.NavigationPage do
     </.dropdown>
     """
   end
+
+  @months ~w(Januar Februar März April Mai Juni Juli August September Oktober November Dezember)
+  defp month_name(month), do: Enum.at(@months, month - 1)
 end

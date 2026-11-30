@@ -48,6 +48,7 @@ defmodule Setzkasten.Dev.CatalogLive do
        payees_picking: false,
        payees_picked: [],
        scheduled_open: false,
+       month: 11,
        sort: "date",
        basket: @basket,
        payees: @payees,
@@ -73,6 +74,7 @@ defmodule Setzkasten.Dev.CatalogLive do
        page: module,
        page_title: module.title(),
        range: params["r"] || "1y",
+       year: year_param(params["y"]),
        depot: params["d"] || "all"
      )}
   end
@@ -161,6 +163,9 @@ defmodule Setzkasten.Dev.CatalogLive do
     {:noreply,
      update(socket, :payees_picked, &if(id in &1, do: List.delete(&1, id), else: &1 ++ [id]))}
   end
+
+  def handle_event("step_month", %{"months" => months}, socket),
+    do: {:noreply, update(socket, :month, &((&1 + months) |> max(1) |> min(12)))}
 
   def handle_event("toggle_scheduled", _params, socket),
     do: {:noreply, update(socket, :scheduled_open, &(!&1))}
@@ -317,6 +322,13 @@ defmodule Setzkasten.Dev.CatalogLive do
     <.flash_group flash={@flash} />
     <.confirm_dialog />
     """
+  end
+
+  defp year_param(year) do
+    case Integer.parse(year || "") do
+      {year, ""} when year in 2020..2026 -> year
+      _ -> 2026
+    end
   end
 
   defp nav_items(assigns) do
