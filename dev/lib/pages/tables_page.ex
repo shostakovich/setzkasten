@@ -428,6 +428,45 @@ defmodule Setzkasten.Dev.Pages.TablesPage do
           stünde die Checkbox erst ab <code>sm</code>, etwa auf dem Handy nur beim Auswählen.
         </:note>
       </.demo>
+      <.demo title="Aufklappbare Zeilen (:details): Aufschlüsselung unter dem Betrag">
+        <.list id="payslips">
+          <.list_heading>Oktober</.list_heading>
+          <.list_row
+            :for={p <- payslips(@level)}
+            id={"payslip-#{p.id}"}
+            title={p.title}
+            open={p.id == 1}
+            trailing_on_phone={:title}
+          >
+            <:leading><.avatar icon="wallet" tone={:base} size={:sm} /></:leading>
+            <:meta>{p.meta}</:meta>
+            <:trailing><.amount value={p.net} class="font-semibold" /></:trailing>
+            <:details>
+              <.description_list>
+                <:item label="Brutto"><.amount value={p.gross} /></:item>
+                <:item label="Lohnsteuer"><.amount value={-p.tax} /></:item>
+                <:item label="Sozialabgaben"><.amount value={-p.social} /></:item>
+              </.description_list>
+            </:details>
+            <:action :if={p.id == 2} label="Bearbeiten" icon="pencil" navigate="/tables" />
+          </.list_row>
+          <.list_row id="payslip-bonus" title="Prämie, ohne Betrag in der Titelzeile">
+            <:meta>Einmalzahlung</:meta>
+            <:trailing><.amount value={50_000} /></:trailing>
+            <:details>
+              <p class="text-base-content/70">Wird mit dem Novembergehalt ausgezahlt.</p>
+            </:details>
+          </.list_row>
+        </.list>
+        <.button id="payslips-patch" size={:sm} variant={:ghost} phx-click="value-up" class="mt-2">
+          Neu berechnen
+        </.button>
+        <:note>
+          Die ganze Zeile klappt auf; der Chevron dreht sich. Die Werte der Aufschlüsselung stehen
+          bündig unter dem Betrag der Zeile, auch mit Aktionen daneben. Offen bleibt offen, wenn
+          der Server die Zeile neu rendert („Neu berechnen“).
+        </:note>
+      </.demo>
       <.demo title="Abhaken in einer Liste ohne Stream (:for mit :key)">
         <.list id="basket" size={:dense}>
           <.list_row
@@ -448,6 +487,23 @@ defmodule Setzkasten.Dev.Pages.TablesPage do
       </.demo>
     </.showcase>
     """
+  end
+
+  defp payslips(level) do
+    gross = 412_000 + level * 10_000
+
+    [
+      %{
+        id: 1,
+        title: "Gehalt Oktober",
+        meta: "Mustermann GmbH",
+        gross: gross,
+        tax: 61_420,
+        social: 83_840
+      },
+      %{id: 2, title: "Gehalt Oktober", meta: "Nebenjob", gross: 52_000, tax: 0, social: 1_870}
+    ]
+    |> Enum.map(&Map.put(&1, :net, &1.gross - &1.tax - &1.social))
   end
 
   defp payee_name(payees, id) do
@@ -552,6 +608,18 @@ defmodule Setzkasten.Dev.Pages.TablesPage do
 
     <%!-- the title as a button: on_click takes an event name (+ phx-target) or %JS{} --%>
     <.list_row title={account.name} on_click={JS.push("edit", value: %{id: account.id})} />
+
+    <%!-- a row that opens a panel below it; values in it line up under the trailing amount --%>
+    <.list_row :for={p <- @payslips} id={"payslip-#{p.id}"} title={p.title} trailing_on_phone={:title}>
+      <:meta>{p.employer}</:meta>
+      <:trailing><.amount value={p.net} /></:trailing>
+      <:details>
+        <.description_list>
+          <:item label="Brutto"><.amount value={p.gross} /></:item>
+          <:item label="Lohnsteuer"><.amount value={-p.tax} /></:item>
+        </.description_list>
+      </:details>
+    </.list_row>
 
     <%!-- shopping list: 53px rows, a tap strikes the title, the removed row collapses --%>
     <.list id="items" size={:dense} phx-update="stream">

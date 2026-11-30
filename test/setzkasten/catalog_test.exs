@@ -63,6 +63,43 @@ defmodule Setzkasten.CatalogTest do
     refute has_element?(view, "#payees-list .setzkasten-row-selected")
   end
 
+  test "the year stepper patches the year and disables its end at the newest year" do
+    {:ok, view, _} = live(build_conn(), "/navigation")
+    assert has_element?(view, "#year-stepper h2", "2026")
+    assert has_element?(view, "button#year-next[disabled]")
+
+    view |> element("a#year-prev") |> render_click()
+    assert_patch(view, "/navigation?y=2025")
+    assert has_element?(view, "#year-stepper h2", "2025")
+    assert has_element?(view, ~s|a#year-next[href="/navigation?y=2026"]|)
+  end
+
+  test "the month stepper steps with events and values" do
+    {:ok, view, _} = live(build_conn(), "/navigation")
+    assert has_element?(view, "#month-stepper span", "November 2026")
+
+    view |> element("#month-next") |> render_click()
+    assert has_element?(view, "#month-stepper span", "Dezember 2026")
+    assert has_element?(view, "button#month-next[disabled]")
+
+    view |> element("#month-prev") |> render_click()
+    view |> element("#month-prev") |> render_click()
+    assert has_element?(view, "#month-stepper span", "Oktober 2026")
+  end
+
+  test "payslip rows open a breakdown below the row" do
+    {:ok, view, _} = live(build_conn(), "/tables")
+
+    assert has_element?(
+             view,
+             ~s|#payslip-1 button[aria-expanded="true"][aria-controls="payslip-1-details"]|
+           )
+
+    assert has_element?(view, "#payslip-1-details:not([hidden]) dl")
+    assert has_element?(view, ~s|#payslip-2 button[aria-expanded="false"]|)
+    assert has_element?(view, "#payslip-2-details[hidden]")
+  end
+
   test "a disclosure opened and closed from the server" do
     {:ok, view, _} = live(build_conn(), "/overlays")
     assert has_element?(view, "#scheduled-list[data-open=false]:not([open])")

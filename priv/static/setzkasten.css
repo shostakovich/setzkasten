@@ -728,6 +728,87 @@
   }
 }
 
+/* <div class="setzkasten-stat-strip">: stats as one flat strip between hairlines, no tiles. In the
+   utilities layer itself, as the stat's own border, rounding and fill utilities sit there too and
+   outrank its sublayers. One row from md, two columns below with a hairline between the rows; the
+   first stat of a row is flush with the page, the last with the strip's end. */
+@layer utilities {
+  .setzkasten-stat-strip {
+    --setzkasten-stat-strip-gap: 1rem;
+    --setzkasten-stat-strip-rule: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-block: var(--setzkasten-stat-strip-rule);
+  }
+  .setzkasten-stat-strip > .stat {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    padding-inline: var(--setzkasten-stat-strip-gap);
+  }
+  /* Values of different sizes (a hero beside the rest) stand on one line. */
+  .setzkasten-stat-strip > .stat > .stat-value {
+    align-self: last baseline;
+  }
+  /* The strip's rows are shared as in setzkasten-stat-grid, so labels and values stay level. */
+  @supports (grid-template-rows: subgrid) {
+    .setzkasten-stat-strip > .stat {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+    .setzkasten-stat-strip:has(> .stat > .stat-desc) > .stat {
+      grid-row: span 3;
+    }
+  }
+  /* A linked stat keeps its fill under the pointer and its focus ring inside the strip. */
+  .setzkasten-stat-strip > .stat.stat:has(> .stat-title > a:active) {
+    background-color: var(--color-base-200);
+  }
+  @media (hover: hover) {
+    .setzkasten-stat-strip > .stat.stat:has(> .stat-title > a):hover {
+      background-color: var(--color-base-200);
+    }
+  }
+  .setzkasten-stat-strip > .stat.stat:has(a:focus-visible) {
+    outline-offset: -2px;
+  }
+  @media (width >= 40rem) {
+    .setzkasten-stat-strip {
+      --setzkasten-stat-strip-gap: 1.5rem;
+    }
+  }
+  @media (width < 48rem) {
+    .setzkasten-stat-strip > .stat:nth-child(odd) {
+      padding-inline-start: 0;
+    }
+    .setzkasten-stat-strip > .stat:nth-child(even) {
+      padding-inline-end: 0;
+      border-inline-start: var(--setzkasten-stat-strip-rule);
+    }
+    /* Under every row but the last, which starts at the odd one of the last two stats. */
+    .setzkasten-stat-strip > .stat:not(:last-child, :nth-last-child(2):nth-child(odd)) {
+      border-block-end: var(--setzkasten-stat-strip-rule);
+    }
+  }
+  @media (width >= 48rem) {
+    .setzkasten-stat-strip {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+    .setzkasten-stat-strip > .stat:first-child {
+      padding-inline-start: 0;
+    }
+    .setzkasten-stat-strip > .stat:last-child {
+      padding-inline-end: 0;
+    }
+    .setzkasten-stat-strip > .stat:not(:first-child) {
+      border-inline-start: var(--setzkasten-stat-strip-rule);
+    }
+  }
+}
+
 /* action_bar's hairline 24px below the content; in a grid or flex column the gap-4 gives 16px of
    it. In this layer, so a margin utility in the bar's class wins. Of the bar and its pinned row,
    the one that is display: contents ignores its margin. */
@@ -820,6 +901,23 @@
     box-shadow: inset 3px 0 0 var(--color-selected);
     &:dir(rtl) {
       box-shadow: inset -3px 0 0 var(--color-selected);
+    }
+  }
+}
+
+/* <.list_row> with :details: the chevron turns with the title's aria-expanded; the panel unfolds
+   as a disclosure's content. Under reduced motion it turns and opens at once. */
+@layer utilities.setzkasten {
+  .list-row:has(> .list-col-grow > [aria-expanded="true"]) > .setzkasten-row-chevron {
+    rotate: 180deg;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .setzkasten-row-chevron {
+      transition: rotate var(--setzkasten-duration) var(--setzkasten-ease-out);
+    }
+    .setzkasten-row-details:not([hidden]) {
+      --setzkasten-enter-from: 0 -0.25rem;
+      animation: setzkasten-enter var(--setzkasten-duration) var(--setzkasten-ease-out);
     }
   }
 }

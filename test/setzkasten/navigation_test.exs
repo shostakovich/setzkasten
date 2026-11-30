@@ -378,6 +378,123 @@ defmodule Setzkasten.NavigationTest do
     assert classes(doc, "a[href='/b']") == ~w(tab shrink-0 snap-start whitespace-nowrap ms-auto)
   end
 
+  test "a stepper puts the period between two ghost chevron links, named Früher and Später" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.stepper label="Jahr">
+        <:prev id="prev" patch="/?y=2025" /> 2026 <:next id="next" navigate="/?y=2027" />
+      </.stepper>
+      """)
+
+    assert attr(doc, "div[role=group]", "aria-label") == "Jahr"
+    assert attr(doc, "a#prev", "aria-label") == "Früher"
+    assert attr(doc, "a#prev", "href") == "/?y=2025"
+    assert attr(doc, "a#prev", "data-phx-link") == "patch"
+    assert attr(doc, "a#next", "aria-label") == "Später"
+    assert attr(doc, "a#next", "data-phx-link") == "redirect"
+    assert doc |> find("a") |> LazyHTML.attribute("data-phx-link-state") == ~w(replace replace)
+    assert classes(doc, "a#prev") == ~w(btn btn-ghost btn-square)
+    assert count(doc, "a#prev svg.lucide") == 1
+    assert count(doc, "a svg[aria-hidden]") == 2
+
+    period = "div[role=group] > span"
+    assert text(doc, period) == "2026"
+
+    assert Enum.all?(
+             ~w(font-semibold tabular-nums whitespace-nowrap),
+             &(&1 in classes(doc, period))
+           )
+
+    assert attr(doc, period, "aria-live") == "polite"
+    assert attr(doc, period, "aria-atomic") == "true"
+  end
+
+  test "a stepper's disabled end is a disabled button, never a link" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.stepper>
+        <:prev id="prev" patch="/?y=2025" label="Voriges Jahr" /> 2026
+        <:next id="next" patch="/?y=2027" label="Nächstes Jahr" disabled />
+      </.stepper>
+      """)
+
+    assert attr(doc, "div[role=group]", "aria-label") == "Zeitraum"
+    assert attr(doc, "a#prev", "aria-label") == "Voriges Jahr"
+    assert count(doc, "a#next") == 0
+    assert attr(doc, "button#next", "disabled") == ""
+    assert attr(doc, "button#next", "type") == "button"
+    assert attr(doc, "button#next", "aria-label") == "Nächstes Jahr"
+    assert attr(doc, "button#next", "href") == nil
+    assert attr(doc, "button#next", "phx-click") == nil
+  end
+
+  test "a stepper's ends push an event with their value, to their target, or run a %JS{}" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.stepper>
+        <:prev id="prev" on_click="step" value={%{months: -1}} phx-target="#form" /> November 2026
+        <:next id="next" on_click={JS.push("step", value: %{months: 1})} />
+      </.stepper>
+      """)
+
+    assert [%{"event" => "step", "value" => %{"months" => -1}, "target" => "#form"}] =
+             pushes(attr(doc, "button#prev", "phx-click"))
+
+    assert [%{"event" => "step", "value" => %{"months" => 1}}] =
+             pushes(attr(doc, "button#next", "phx-click"))
+
+    assert attr(doc, "button#prev", "disabled") == nil
+
+    disabled =
+      parse(~H"""
+      <.stepper>
+        <:prev id="prev" on_click="step" value={%{months: -1}} disabled /> Januar 2026
+        <:next on_click="step" value={%{months: 1}} />
+      </.stepper>
+      """)
+
+    assert attr(disabled, "button#prev", "disabled") == ""
+    assert attr(disabled, "button#prev", "phx-click") == nil
+  end
+
+  test "a stepper's period can be a heading, sized, and the stepper small" do
+    assigns = %{}
+
+    doc =
+      parse(~H"""
+      <.stepper heading={2} label_class="text-2xl" size={:sm} class="ms-auto" id="years">
+        <:prev patch="/?y=2025" /> 2026 <:next disabled />
+      </.stepper>
+      """)
+
+    assert text(doc, "#years > h2") == "2026"
+    assert "text-2xl" in classes(doc, "h2")
+    assert "text-sm" in classes(doc, "h2")
+    assert "ms-auto" in classes(doc, "#years")
+    assert "btn-sm" in classes(doc, "a")
+    assert "btn-sm" in classes(doc, "button")
+    assert attr(doc, "#years > h2", "aria-live") == "polite"
+
+    plain = parse(~H|<.stepper><:prev patch="/a" />2026<:next patch="/b" /></.stepper>|)
+    assert count(plain, "h1, h2, h3, h4, h5, h6") == 0
+    refute "btn-sm" in classes(plain, "a")
+    refute "text-sm" in classes(plain, "span")
+  end
+
+  test "a stepper's end without a target or disabled raises" do
+    assigns = %{}
+
+    assert_raise ArgumentError, ~r/need navigate, patch, href, on_click or disabled/, fn ->
+      parse(~H|<.stepper><:prev />2026<:next patch="/b" /></.stepper>|)
+    end
+  end
+
   test "dropdown header line and trigger classes" do
     assigns = %{}
 

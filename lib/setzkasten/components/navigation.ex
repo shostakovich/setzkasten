@@ -1,10 +1,10 @@
 defmodule Setzkasten.Components.Navigation do
-  @moduledoc "Segmented choices, tab navigation, dropdown menus and pick lists."
+  @moduledoc "Segmented choices, tab navigation, breadcrumbs, period steppers, dropdown menus and pick lists."
   use Phoenix.Component
   alias Phoenix.LiveView.ColocatedHook
   alias Phoenix.LiveView.JS
   import Setzkasten.Components.Icons
-  import Setzkasten.Click, only: [click_js: 2, entry_click: 2]
+  import Setzkasten.Click, only: [click_js: 2, click_js: 3, entry_click: 2]
 
   import Setzkasten.Components.Forms,
     only: [field_error: 1, field_help: 1, field_describedby: 3, translate_error: 1]
@@ -387,6 +387,158 @@ defmodule Setzkasten.Components.Navigation do
         </li>
       </ol>
     </nav>
+    """
+  end
+
+  @doc """
+  A period between a step back and a step forward: „‹ 2026 ›“, „‹ November 2026 ›“, e.g. a
+  year switcher in a page header's `:actions` or the month above a list of bookings. The ends
+  are borderless ghost icon buttons (chevrons) named „Früher“ and „Später“; `label` on
+  `:prev`/`:next` names them otherwise („Voriges Jahr“).
+
+  Each end is a link (`navigate`, `patch` or `href`) or a button (`on_click`: an event name,
+  sent with its `value` map and to its `phx-target`, or a `%JS{}` that carries its own). Links
+  replace the history entry (`replace`, default `true`), as `<.segmented mode={:patch}>`: Back
+  leaves the page instead of stepping back through every period. `disabled` makes an end a
+  disabled `<button>`, never a link, e.g. Später at the current year; it keeps its place.
+
+  The inner block is the period, semibold in `tabular-nums`, announced when it changes
+  (`aria-live`), so a screen reader hears the new period after a step. `heading={2}` makes it an
+  `<h2>`, for a stepper that heads its page or section. `label_class` sizes it: `text-2xl` for
+  a page heading, `min-w-32 text-center` keeps the chevrons in place while month names change
+  length. `size={:sm}` takes 32px buttons and 14px text, for a toolbar. `label` names the
+  group for screen readers.
+
+      <.stepper heading={1} label="Jahr" label_class="text-2xl">
+        <:prev patch={~p"/dividenden?jahr=\#{@year - 1}"} />
+        {@year}
+        <:next patch={~p"/dividenden?jahr=\#{@year + 1}"} disabled={@year == @this_year} />
+      </.stepper>
+
+      <.stepper size={:sm} label="Monat" label_class="min-w-32 text-center">
+        <:prev on_click="step" value={%{months: -1}} />
+        {month_name(@month)}
+        <:next on_click="step" value={%{months: 1}} />
+      </.stepper>
+  """
+  attr :label, :string, default: "Zeitraum", doc: "the group's name for screen readers"
+
+  attr :heading, :integer,
+    default: nil,
+    values: [nil, 1, 2, 3, 4, 5, 6],
+    doc: "the period as `<h1>`…`<h6>`"
+
+  attr :size, :atom, default: :md, values: [:sm, :md]
+  attr :replace, :boolean, default: true, doc: "links replace the history entry"
+  attr :label_class, :any, default: nil, doc: "on the period, e.g. `text-2xl` or a min width"
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true, doc: "the period"
+
+  slot :prev, required: true, doc: "the step back" do
+    attr :label, :string, doc: "its name; „Früher“"
+    attr :navigate, :string
+    attr :patch, :string
+    attr :href, :string
+    attr :on_click, :any, doc: "event name or `%JS{}`"
+    attr :value, :map, doc: "sent with an event name in `on_click`"
+    attr :"phx-target", :any, doc: "for an event name in `on_click`, e.g. `@myself`"
+    attr :disabled, :boolean, doc: "a disabled button in place of the link or button"
+    attr :id, :string
+  end
+
+  slot :next, required: true, doc: "the step forward; as `:prev`, named „Später“" do
+    attr :label, :string
+    attr :navigate, :string
+    attr :patch, :string
+    attr :href, :string
+    attr :on_click, :any
+    attr :value, :map
+    attr :"phx-target", :any
+    attr :disabled, :boolean
+    attr :id, :string
+  end
+
+  def stepper(assigns) do
+    assigns =
+      assign(assigns,
+        prev: stepper_end!(assigns.prev, "Früher"),
+        next: stepper_end!(assigns.next, "Später"),
+        tag: if(assigns.heading, do: "h#{assigns.heading}", else: "span")
+      )
+
+    ~H"""
+    <div
+      role="group"
+      aria-label={@label}
+      class={["inline-flex items-center gap-1", @class]}
+      {@rest}
+    >
+      <.stepper_end step={@prev} icon="chevron-left" size={@size} replace={@replace} />
+      <.dynamic_tag
+        tag_name={@tag}
+        class={[
+          "font-semibold tabular-nums whitespace-nowrap",
+          @size == :sm && "text-sm",
+          @label_class
+        ]}
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {render_slot(@inner_block)}
+      </.dynamic_tag>
+      <.stepper_end step={@next} icon="chevron-right" size={@size} replace={@replace} />
+    </div>
+    """
+  end
+
+  defp stepper_end!([step | _], default_label) do
+    link? = Enum.any?([step[:navigate], step[:patch], step[:href]])
+
+    unless link? || step[:on_click] || step[:disabled] do
+      raise ArgumentError,
+            "<.stepper> :prev and :next need navigate, patch, href, on_click or disabled"
+    end
+
+    Map.merge(step, %{label: step[:label] || default_label, link?: link?})
+  end
+
+  attr :step, :map, required: true
+  attr :icon, :string, required: true
+  attr :size, :atom, required: true
+  attr :replace, :boolean, required: true
+
+  defp stepper_end(assigns) do
+    assigns =
+      assign(assigns, :class, ["btn btn-ghost btn-square", assigns.size == :sm && "btn-sm"])
+
+    ~H"""
+    <.link
+      :if={@step.link? && !@step[:disabled]}
+      navigate={@step[:navigate]}
+      patch={@step[:patch]}
+      href={@step[:href]}
+      replace={@replace}
+      id={@step[:id]}
+      class={@class}
+      aria-label={@step.label}
+    >
+      <.icon name={@icon} />
+    </.link>
+    <button
+      :if={!@step.link? || @step[:disabled]}
+      type="button"
+      id={@step[:id]}
+      class={@class}
+      aria-label={@step.label}
+      disabled={@step[:disabled]}
+      phx-click={
+        !@step[:disabled] && @step[:on_click] &&
+          click_js(@step.on_click, @step[:"phx-target"], value: @step[:value] || %{})
+      }
+    >
+      <.icon name={@icon} />
+    </button>
     """
   end
 
