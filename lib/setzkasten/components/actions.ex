@@ -180,13 +180,17 @@ defmodule Setzkasten.Components.Actions do
       |> replace_click_with_alert()
       |> mirror_phx_value()
 
+    # Rendered from its own assign: LiveView re-renders @rest only when the caller changes it,
+    # but confirm and alert change it too.
+    assigns = assign(assigns, :attrs, assigns.rest)
+
     cond do
       link?(assigns.rest) and assigns.disabled ->
         disabled_link(assigns)
 
       link?(assigns.rest) ->
         ~H"""
-        <.link class={@classes} aria-label={@icon_only && @label} {@rest}>
+        <.link class={@classes} aria-label={@icon_only && @label} {@attrs}>
           <.icon :if={@icon} name={@icon} />{render_slot(@inner_block)}
         </.link>
         """
@@ -203,7 +207,7 @@ defmodule Setzkasten.Components.Actions do
   end
 
   defp disabled_link(assigns) do
-    assigns = assign(assigns, :rest, Map.drop(assigns.rest, @link_attrs))
+    assigns = assign(assigns, :attrs, Map.drop(assigns.attrs, @link_attrs))
 
     ~H"""
     <a
@@ -211,7 +215,7 @@ defmodule Setzkasten.Components.Actions do
       aria-disabled="true"
       class={[@classes, "btn-disabled"]}
       aria-label={@icon_only && @label}
-      {@rest}
+      {@attrs}
     >
       <.icon :if={@icon} name={@icon} />{render_slot(@inner_block)}
     </a>
@@ -226,7 +230,7 @@ defmodule Setzkasten.Components.Actions do
       disabled={@disabled || @loading}
       aria-busy={@loading && "true"}
       aria-label={@icon_only && @label}
-      {@rest}
+      {@attrs}
     >
       {button_content(assigns)}
     </button>
@@ -253,10 +257,10 @@ defmodule Setzkasten.Components.Actions do
   end
 
   defp pending_button(assigns) do
-    {pending, rest} = Map.pop(assigns.rest, :"phx-disable-with")
+    {pending, attrs} = Map.pop(assigns.attrs, :"phx-disable-with")
 
     assigns =
-      assign(assigns, pending: if(pending in ["", true], do: nil, else: pending), rest: rest)
+      assign(assigns, pending: if(pending in ["", true], do: nil, else: pending), attrs: attrs)
 
     ~H"""
     <button
@@ -265,7 +269,7 @@ defmodule Setzkasten.Components.Actions do
       disabled={@disabled || @loading}
       aria-busy={@loading && "true"}
       aria-label={@icon_only && @label}
-      {@rest}
+      {@attrs}
     >
       <span class="setzkasten-saved-stack">
         <span class="setzkasten-saved-idle">{button_content(assigns)}</span>
@@ -277,8 +281,8 @@ defmodule Setzkasten.Components.Actions do
 
   # LiveView swaps a phx-disable-with text in via textContent, which would flatten the stack.
   defp saved_button(assigns) do
-    {pending, rest} = Map.pop(assigns.rest, :"phx-disable-with")
-    assigns = assign(assigns, pending: pending, rest: rest)
+    {pending, attrs} = Map.pop(assigns.attrs, :"phx-disable-with")
+    assigns = assign(assigns, pending: pending, attrs: attrs)
 
     ~H"""
     <button
@@ -289,7 +293,7 @@ defmodule Setzkasten.Components.Actions do
       aria-label={@icon_only && @label}
       phx-hook=".Saved"
       data-saved-label={@saved_label}
-      {@rest}
+      {@attrs}
     >
       <span class="setzkasten-saved-stack">
         <span class="setzkasten-saved-idle">{button_content(assigns)}</span>
